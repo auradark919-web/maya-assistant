@@ -3,778 +3,6 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>माया - बिना बटन वॉइस असिस्टेंट</title>
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #0f172a;
-      color: #f8fafc;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      margin: 0;
-      padding: 20px;
-      text-align: center;
-    }
-    .orb {
-      width: 120px;
-      height: 120px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, #38bdf8, #818cf8);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: bold;
-      color: #0f172a;
-      box-shadow: 0 0 25px rgba(56, 189, 248, 0.5);
-      margin-bottom: 20px;
-    }
-    .box {
-      max-width: 480px;
-      width: 100%;
-      background: #1e293b;
-      padding: 16px;
-      border-radius: 12px;
-      margin-top: 10px;
-      text-align: left;
-    }
-    .label {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-bottom: 4px;
-    }
-    button {
-      margin-top: 14px;
-      padding: 10px 18px;
-      border: none;
-      border-radius: 8px;
-      background: #38bdf8;
-      color: #0f172a;
-      font-weight: bold;
-      cursor: pointer;
-    }
-  </style>
-</head>
-<body>
-  <h2>माया</h2>
-  <div class="orb" id="orb">माया</div>
-  <p id="status">"हे माया" बोलें...</p>
-
-  <div class="box">
-    <div class="label">आपने कहा:</div>
-    <div id="userText">-</div>
-  </div>
-
-  <div class="box">
-    <div class="label">माया का जवाब:</div>
-    <div id="mayaText">तैयार हूँ। "हे माया" बोलकर बुलाएँ।</div>
-  </div>
-
-  <button id="startAutoBtn">ऑटो-सुनना शुरू करें / अनुमति दें</button>
-
-  <script>
-    const statusEl = document.getElementById("status");
-    const userTextEl = document.getElementById("userText");
-    const mayaTextEl = document.getElementById("mayaText");
-    const startAutoBtn = document.getElementById("startAutoBtn");
-
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    let recognition = null;
-    let isListening = false;
-    let awaitingCommand = false;
-    let mayaSpeaking = false;
-
-    const greetings = [
-      "हाँ, मैं सुन रही हूँ।",
-      "हाँ बोलिए।",
-      "मैं क्या मदद कर सकती हूँ?",
-      "हाँ।"
-    ];
-
-    function pickGreeting() {
-      const idx = Math.floor(Math.random() * greetings.length);
-      return greetings[idx];
-    }
-
-    function speak(text, onDone = null) {
-      mayaTextEl.textContent = text;
-      if (!("speechSynthesis" in window)) {
-        if (onDone) onDone();
-        return;
-      }
-
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = "hi-IN";
-      utterance.rate = 1;
-
-      mayaSpeaking = true;
-      utterance.onend = () => {
-        mayaSpeaking = false;
-        if (onDone) onDone();
-      };
-      utterance.onerror = () => {
-        mayaSpeaking = false;
-        if (onDone) onDone();
-      };
-
-      window.speechSynthesis.speak(utterance);
-    }
-
-    function runAction(commandText) {
-      const text = commandText.toLowerCase().trim();
-
-      if (text.includes("समय") || text.includes("time")) {
-        const now = new Date().toLocaleTimeString("hi-IN", {
-          hour: "2-digit",
-          minute: "2-digit",
-        });
-        speak(`अभी समय ${now} हुआ है।`);
-      } else if (text.includes("youtube") || text.includes("यूट्यूब")) {
-        speak("यूट्यूब खोल रही हूँ।");
-        window.open("https://www.youtube.com", "_blank");
-      } else if (text.includes("google") || text.includes("गूगल")) {
-        speak("गूगल खोल रही हूँ।");
-        window.open("https://www.google.com", "_blank");
-      } else if (text.length > 0) {
-        speak(`आपने कहा: ${commandText}। मैं इस काम के लिए और सीख रही हूँ।`);
-      }
-    }
-
-    function handleTranscript(transcript) {
-      const clean = transcript.trim();
-      const lower = clean.toLowerCase();
-      userTextEl.textContent = clean;
-
-      const hasWakeWord =
-        lower.includes("हे माया") ||
-        lower.includes("hey maya") ||
-        lower.includes("माया") ||
-        lower.includes("maya");
-
-      if (!awaitingCommand) {
-        if (hasWakeWord) {
-          // अगर "हे माया समय बताओ" एक साथ बोला गया हो
-          const afterWake = lower
-            .replace("हे माया", "")
-            .replace("hey maya", "")
-            .replace("माया", "")
-            .replace("maya", "")
-            .trim();
-
-          if (afterWake.length > 1) {
-            awaitingCommand = false;
-            runAction(afterWake);
-          } else {
-            awaitingCommand = true;
-            const reply = pickGreeting();
-            speak(reply, () => {
-              statusEl.textContent = "अब अपना सवाल या काम बोलें...";
-            });
-          }
-        }
-      } else {
-        // Wake word के बाद आपका मुख्य आदेश
-        awaitingCommand = false;
-        runAction(clean);
-      }
-    }
-
-    function startRecognitionSafe() {
-      if (!recognition || isListening || mayaSpeaking) return;
-      try {
-        recognition.start();
-        isListening = true;
-        statusEl.textContent = awaitingCommand
-          ? "माया आपका आदेश सुन रही है..."
-          : '"हे माया" बोलें...';
-      } catch (e) {
-        isListening = false;
-      }
-    }
-
-    if (!SpeechRecognition) {
-      statusEl.textContent =
-        "इस ब्राउज़र में वॉइस पहचान उपलब्ध नहीं है। कृपया Chrome का उपयोग करें।";
-    } else {
-      recognition = new SpeechRecognition();
-      recognition.lang = "hi-IN";
-      recognition.continuous = false;
-      recognition.interimResults = false;
-
-      recognition.onresult = (event) => {
-        const lastIdx = event.results.length - 1;
-        const transcript = event.results[lastIdx][0].transcript;
-        handleTranscript(transcript);
-      };
-
-      recognition.onerror = () => {
-        isListening = false;
-      };
-
-      recognition.onend = () => {
-        isListening = false;
-        setTimeout(() => {
-          startRecognitionSafe();
-        }, 300);
-      };
-
-      startAutoBtn.addEventListener("click", () => {
-        startAutoBtn.style.display = "none";
-        speak("नमस्ते, मैं तैयार हूँ। जब चाहें हे माया बोलें।", () => {
-          startRecognitionSafe();
-        });
-      });
-
-      // पेज खुलते ही शुरू करने की कोशिश (ब्राउज़र नीति के अनुसार बटन से अनुमति ज़रूरी हो सकती है)
-      startRecognitionSafe();
-    }
-  </script>
-</body>
-</html>
-
-<!DOCTYPE html>
-<html lang="hi">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>माया - वॉइस असिस्टेंट</title>
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #0f172a;
-      color: #f8fafc;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      margin: 0;
-      padding: 20px;
-      text-align: center;
-    }
-    .orb {
-      width: 120px;
-      height: 120px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, #38bdf8, #818cf8);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: bold;
-      color: #0f172a;
-      box-shadow: 0 0 25px rgba(56, 189, 248, 0.5);
-      margin-bottom: 20px;
-    }
-    .box {
-      max-width: 480px;
-      width: 100%;
-      background: #1e293b;
-      padding: 16px;
-      border-radius: 12px;
-      margin-top: 10px;
-      text-align: left;
-    }
-    .label {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-bottom: 4px;
-    }
-    button {
-      margin-top: 14px;
-      padding: 10px 18px;
-      border: none;
-      border-radius: 8px;
-      background: #38bdf8;
-      color: #0f172a;
-      font-weight: bold;
-      cursor: pointer;
-    }
-  </style>
-</head>
-<body>
-  <h2>माया</h2>
-  <div class="orb" id="orb">माया</div>
-  <p id="status">"हे माया" बोलें...</p>
-
-  <div class="box">
-    <div class="label">आपने कहा:</div>
-    <div id="userText">-</div>
-  </div>
-
-  <div class="box">
-    <div class="label">माया का जवाब:</div>
-    <div id="mayaText">तैयार हूँ। "हे माया" बोलकर बुलाएँ।</div>
-  </div>
-
-  <button id="startAutoBtn">ऑटो-सुनना शुरू करें / अनुमति दें</button>
-
-  <script>
-    // यहाँ आप अपने दोस्त का नंबर (देश कोड के साथ, बिना + या स्पेस के) डाल सकते हैं
-    // उदाहरण: "919876543210"
-    const FRIEND_WHATSAPP_NUMBER = "";
-    const FRIEND_PHONE_NUMBER = "";
-
-    const statusEl = document.getElementById("status");
-    const userTextEl = document.getElementById("userText");
-    const mayaTextEl = document.getElementById("mayaText");
-    const startAutoBtn = document.getElementById("startAutoBtn");
-
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    let recognition = null;
-    let isListening = false;
-    let awaitingCommand = false;
-    let mayaSpeaking = false;
-
-    const greetings = [
-      "हाँ, मैं सुन रही हूँ।",
-      "हाँ बोलिए।",
-      "मैं क्या मदद कर सकती हूँ?",
-      "हाँ।"
-    ];
-
-    function pickGreeting() {
-      const idx = Math.floor(Math.random() * greetings.length);
-      return greetings[idx];
-    }
-
-    function speak(text, onDone = null) {
-      mayaTextEl.textContent = text;
-      if (!("speechSynthesis" in window)) {
-        if (onDone) onDone();
-        return;
-      }
-
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = "hi-IN";
-      utterance.rate = 1;
-
-      mayaSpeaking = true;
-      utterance.onend = () => {
-        mayaSpeaking = false;
-        if (onDone) onDone();
-      };
-      utterance.onerror = () => {
-        mayaSpeaking = false;
-        if (onDone) onDone();
-      };
-
-      window.speechSynthesis.speak(utterance);
-    }
-
-    function extractMessageText(rawText) {
-      // "मैसेज करो" या "message karo" के बाद का हिस्सा निकालने की कोशिश
-      const lower = rawText.toLowerCase();
-      const markers = ["मैसेज करो", "मैसेज भेजो", "message karo", "message bhejo"];
-      for (const m of markers) {
-        const idx = lower.indexOf(m);
-        if (idx !== -1) {
-          const msg = rawText.slice(idx + m.length).trim();
-          if (msg.length > 0) return msg;
-        }
-      }
-      if (lower.includes("i love you") || lower.includes("आई लव यू")) {
-        return "I love you";
-      }
-      return "";
-    }
-
-    function runAction(commandText) {
-      const clean = commandText.trim();
-      const text = clean.toLowerCase();
-
-      if (text.includes("लॉक") || text.includes("अनलॉक") || text.includes("lock") || text.includes("unlock")) {
-        speak("सुरक्षा नियमों के कारण मैं वेब से फ़ोन लॉक या अनलॉक नहीं कर सकती। आप पावर बटन या फ़ोन की सेटिंग का इस्तेमाल करें।");
-        return;
-      }
-
-      if (text.includes("समय") || text.includes("time")) {
-        const now = new Date().toLocaleTimeString("hi-IN", {
-          hour: "2-digit",
-          minute: "2-digit",
-        });
-        speak(`अभी समय ${now} हुआ है।`);
-        return;
-      }
-
-      if (text.includes("youtube") || text.includes("यूट्यूब")) {
-        speak("यूट्यूब खोल रही हूँ।");
-        window.open("https://www.youtube.com", "_blank");
-        return;
-      }
-
-      if (text.includes("instagram") || text.includes("इंस्टाग्राम")) {
-        speak("इंस्टाग्राम खोल रही हूँ।");
-        window.open("https://www.instagram.com", "_blank");
-        return;
-      }
-
-      if (text.includes("कॉल") || text.includes("फ़ोन करो") || text.includes("phone karo") || text.includes("call")) {
-        if (FRIEND_PHONE_NUMBER) {
-          speak("कॉल डायलर खोल रही हूँ।");
-          window.location.href = `tel:${FRIEND_PHONE_NUMBER}`;
-        } else {
-          speak("कॉल करने के लिए कोड में FRIEND_PHONE_NUMBER सेट करना होगा।");
-        }
-        return;
-      }
-
-      if (text.includes("whatsapp") || text.includes("व्हाट्सएप") || text.includes("मैसेज")) {
-        const msgText = extractMessageText(clean);
-        const encodedMsg = encodeURIComponent(msgText);
-
-        if (msgText) {
-          speak(`व्हाट्सएप पर "${msgText}" मैसेज तैयार कर रही हूँ।`);
-          if (FRIEND_WHATSAPP_NUMBER) {
-            window.open(`https://wa.me/${FRIEND_WHATSAPP_NUMBER}?text=${encodedMsg}`, "_blank");
-          } else {
-            window.open(`https://wa.me/?text=${encodedMsg}`, "_blank");
-          }
-        } else {
-          speak("व्हाट्सएप खोल रही हूँ।");
-          if (FRIEND_WHATSAPP_NUMBER) {
-            window.open(`https://wa.me/${FRIEND_WHATSAPP_NUMBER}`, "_blank");
-          } else {
-            window.open("https://whatsapp.com", "_blank");
-          }
-        }
-        return;
-      }
-
-      if (text.includes("google") || text.includes("गूगल")) {
-        speak("गूगल खोल रही हूँ।");
-        window.open("https://www.google.com", "_blank");
-        return;
-      }
-
-      if (clean.length > 0) {
-        speak(`आपने कहा: ${clean}। यह कमांड अभी सूची में नहीं है।`);
-      }
-    }
-
-    function handleTranscript(transcript) {
-      const clean = transcript.trim();
-      const lower = clean.toLowerCase();
-      userTextEl.textContent = clean;
-
-      const hasWakeWord =
-        lower.includes("हे माया") ||
-        lower.includes("hey maya") ||
-        lower.includes("माया") ||
-        lower.includes("maya");
-
-      if (!awaitingCommand) {
-        if (hasWakeWord) {
-          const afterWake = clean
-            .replace(/हे माया/gi, "")
-            .replace(/hey maya/gi, "")
-            .replace(/माया/gi, "")
-            .replace(/maya/gi, "")
-            .trim();
-
-          if (afterWake.length > 1) {
-            awaitingCommand = false;
-            runAction(afterWake);
-          } else {
-            awaitingCommand = true;
-            const reply = pickGreeting();
-            speak(reply, () => {
-              statusEl.textContent = "अब अपना सवाल या काम बोलें...";
-            });
-          }
-        }
-      } else {
-        awaitingCommand = false;
-        runAction(clean);
-      }
-    }
-
-    function startRecognitionSafe() {
-      if (!recognition || isListening || mayaSpeaking) return;
-      try {
-        recognition.start();
-        isListening = true;
-        statusEl.textContent = awaitingCommand
-          ? "माया आपका आदेश सुन रही है..."
-          : '"हे माया" बोलें...';
-      } catch (e) {
-        isListening = false;
-      }
-    }
-
-    if (!SpeechRecognition) {
-      statusEl.textContent =
-        "इस ब्राउज़र में वॉइस पहचान उपलब्ध नहीं है। कृपया Chrome का उपयोग करें।";
-    } else {
-      recognition = new SpeechRecognition();
-      recognition.lang = "hi-IN";
-      recognition.continuous = false;
-      recognition.interimResults = false;
-
-      recognition.onresult = (event) => {
-        const lastIdx = event.results.length - 1;
-        const transcript = event.results[lastIdx][0].transcript;
-        handleTranscript(transcript);
-      };
-
-      recognition.onerror = () => {
-        isListening = false;
-      };
-
-      recognition.onend = () => {
-        isListening = false;
-        setTimeout(() => {
-          startRecognitionSafe();
-        }, 300);
-      };
-
-      startAutoBtn.addEventListener("click", () => {
-        startAutoBtn.style.display = "none";
-        speak("नमस्ते, मैं तैयार हूँ। जब चाहें हे माया बोलें।", () => {
-          startRecognitionSafe();
-        });
-      });
-
-      startRecognitionSafe();
-    }
-  </script>
-</body>
-</html>
-<!DOCTYPE html>
-<html lang="hi">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>माया - वॉइस असिस्टेंट</title>
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #0f172a;
-      color: #f8fafc;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      margin: 0;
-      padding: 20px;
-      text-align: center;
-    }
-    .orb {
-      width: 120px;
-      height: 120px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, #38bdf8, #818cf8);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: bold;
-      color: #0f172a;
-      box-shadow: 0 0 25px rgba(56, 189, 248, 0.5);
-      margin-bottom: 20px;
-    }
-    .box {
-      max-width: 480px;
-      width: 100%;
-      background: #1e293b;
-      padding: 16px;
-      border-radius: 12px;
-      margin-top: 10px;
-      text-align: left;
-    }
-    .label {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-bottom: 4px;
-    }
-    button {
-      margin-top: 14px;
-      padding: 10px 18px;
-      border: none;
-      border-radius: 8px;
-      background: #38bdf8;
-      color: #0f172a;
-      font-weight: bold;
-      cursor: pointer;
-    }
-  </style>
-</head>
-<body>
-  <h2>माया</h2>
-  <div class="orb" id="orb">माया</div>
-  <p id="status">"हे माया" बोलें...</p>
-
-  <div class="box">
-    <div class="label">आपने कहा:</div>
-    <div id="userText">-</div>
-  </div>
-
-  <div class="box">
-    <div class="label">माया का जवाब:</div>
-    <div id="mayaText">तैयार हूँ। "हे माया" बोलकर बुलाएँ।</div>
-  </div>
-
-  <button id="startAutoBtn">ऑटो-सुनना शुरू करें / अनुमति दें</button>
-
-  <script>
-    // यहाँ आप अपने दोस्त का नंबर (देश कोड के साथ, बिना + या स्पेस के) डाल सकते हैं
-    // उदाहरण: "919876543210"
-    const FRIEND_WHATSAPP_NUMBER = "";
-    const FRIEND_PHONE_NUMBER = "";
-
-    const statusEl = document.getElementById("status");
-    const userTextEl = document.getElementById("userText");
-    const mayaTextEl = document.getElementById("mayaText");
-    const startAutoBtn = document.getElementById("startAutoBtn");
-
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    let recognition = null;
-    let isListening = false;
-    let awaitingCommand = false;
-    let mayaSpeaking = false;
-
-    const greetings = [
-      "हाँ, मैं सुन रही हूँ।",
-      "हाँ बोलिए।",
-      "मैं क्या मदद कर सकती हूँ?",
-      "हाँ।"
-    ];
-
-    function pickGreeting() {
-      const idx = Math.floor(Math.random() * greetings.length);
-      return greetings[idx];
-    }
-
-    function speak(text, onDone = null) {
-      mayaTextEl.textContent = text;
-      if (!("speechSynthesis" in window)) {
-        if (onDone) onDone();
-        return;
-      }
-
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = "hi-IN";
-      utterance.rate = 1;
-
-      mayaSpeaking = true;
-      utterance.onend = () => {
-        mayaSpeaking = false;
-        if (onDone) onDone();
-      };
-      utterance.onerror = () => {
-        mayaSpeaking = false;
-        if (onDone) onDone();
-      };
-
-      window.speechSynthesis.speak(utterance);
-    }
-
-    function extractMessageText(rawText) {
-      const lower = rawText.toLowerCase();
-      const markers = ["मैसेज करो", "मैसेज भेजो", "message karo", "message bhejo"];
-      for (const m of markers) {
-        const idx = lower.indexOf(m);
-        if (idx !== -1) {
-          const msg = rawText.slice(idx + m.length).trim();
-          if (msg.length > 0) return msg;
-        }
-      }
-      if (lower.includes("i love you") || lower.includes("आई लव यू")) {
-        return "I love you";
-      }
-      return "";
-    }
-
-    function runAction(commandText) {
-      const clean = commandText.trim();
-      const text = clean.toLowerCase();
-
-      // किसका फ़ोन आ रहा है?
-      if (
-        text.includes("किसका फोन") ||
-        text.includes("किसका फ़ोन") ||
-        text.includes("कौन कॉल कर रहा") ||
-        text.includes("किसका कॉल") ||
-        text.includes("who is calling")
-      ) {
-        speak("ब्राउज़र सुरक्षा के कारण मैं यह नहीं देख सकती कि अभी किसका फ़ोन आ रहा है। आपको फ़ोन की कॉल स्क्रीन पर ही नाम या नंबर दिखेगा।");
-        return;
-      }
-
-      // फ़ोन उठाओ / रिसीव करो
-      if (
-        text.includes("फोन उठाओ") ||
-        text.includes("फ़ोन उठाओ") ||
-        text.includes("कॉल उठाओ") ||
-        text.includes("उठाओ") ||
-        text.includes("answer")
-      ) {
-        speak("मैं वेब ब्रा    if (!SpeechRecognition) {
-      statusEl.textContent =
-        "इस ब्राउज़र में वॉइस सुनने की सुविधा नहीं है; टाइपिंग और बटन ऑफ़लाइन काम करेंगे।";
-    } else {
-      recognition = new SpeechRecognition();
-      recognition.lang = "hi-IN";
-      recognition.continuous = false;
-      recognition.interimResults = false;
-
-      recognition.onstart = () => {
-        isListening = true;
-        statusEl.textContent = awaitingCommand
-          ? "माया आपका आदेश सुन रही है..."
-          : 'माइक चालू है — "हे माया" बोलें...';
-      };
-
-      recognition.onresult = (event) => {
-        const lastIdx = event.results.length - 1;
-        const transcript = event.results[lastIdx][0].transcript;
-        handleTranscript(transcript);
-      };
-
-      recognition.onerror = (event) => {
-        isListening = false;
-        if (!navigator.onLine) {
-          statusEl.textContent =
-            "इंटरनेट बंद होने पर माइक से सुनना काम नहीं कर सकता; टाइपिंग या बटन इस्तेमाल करें।";
-        } else if (event.error === "not-allowed") {
-          statusEl.textContent =
-            "माइक्रोफ़ोन की अनुमति नहीं मिली है। ब्राउज़र सेटिंग में माइक Allow करें।";
-        } else {
-          statusEl.textContent =
-            "माइक रुक गया। दोबारा बोलने के लिए 'माइक शुरू करें' दबाएँ।";
-        }
-      };
-
-      recognition.onend = () => {
-        isListening = false;
-        if (!mayaSpeaking) {
-          statusEl.textContent =
-            "माइक बंद है। बोलने के लिए 'माइक शुरू करें' दबाएँ या नीचे लिखें।";
-        }
-      };
-
-      micBtn.addEventListener("click", () => {
-        if (!navigator.onLine) {
-          speak("इंटरनेट बंद होने पर वॉइस पहचान काम नहीं कर पा रही है। आप लिखकर या बटन से कमांड दे सकते हैं।");
-          return;
-        }
-        startRecognitionSafe();
-      });
-    }<!DOCTYPE html>
-<html lang="hi">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>माया - वॉइस असिस्टेंट</title>
   <style>
     * {
@@ -799,20 +27,20 @@
     /* 3D अवतार कार्ड */
     .maya-stage {
       perspective: 1000px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .maya-avatar-card {
-      width: 240px;
+      width: 245px;
       padding: 20px 16px;
       border-radius: 28px;
-      background: linear-gradient(145deg, rgba(56, 189, 248, 0.18), rgba(168, 85, 247, 0.18));
+      background: linear-gradient(145deg, rgba(56, 189, 248, 0.2), rgba(168, 85, 247, 0.2));
       border: 1px solid rgba(125, 211, 252, 0.35);
       box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55), inset 0 0 25px rgba(56, 189, 248, 0.15);
       text-align: center;
       transform-style: preserve-3d;
       animation: float3D 4s ease-in-out infinite;
-      transition: transform 0.4s ease, box-shadow 0.4s ease;
+      transition: transform 0.35s ease, box-shadow 0.35s ease;
     }
 
     .maya-avatar-card.active {
@@ -826,8 +54,8 @@
     }
 
     .avatar-circle {
-      width: 110px;
-      height: 110px;
+      width: 112px;
+      height: 112px;
       margin: 0 auto 12px;
       border-radius: 50%;
       background: radial-gradient(circle at 30% 30%, #38bdf8, #6366f1 65%, #312e81 100%);
@@ -836,7 +64,6 @@
       align-items: center;
       justify-content: center;
       box-shadow: 0 10px 25px rgba(56, 189, 248, 0.45);
-      position: relative;
     }
 
     .face-emoji {
@@ -846,7 +73,7 @@
 
     .namaste-hands {
       font-size: 30px;
-      margin-top: -4px;
+      margin-top: -3px;
       display: inline-block;
       animation: namasteBow 2s ease-in-out infinite;
     }
@@ -860,37 +87,41 @@
       font-size: 1.35rem;
       font-weight: 700;
       color: #e0f2fe;
-      letter-spacing: 0.5px;
     }
 
     .greeting-bubble {
       margin-top: 8px;
       padding: 6px 12px;
       border-radius: 14px;
-      background: rgba(15, 23, 42, 0.75);
+      background: rgba(15, 23, 42, 0.78);
       color: #7dd3fc;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       font-weight: 600;
     }
 
-    .status-box {
+    .box {
       width: 100%;
-      max-width: 380px;
-      background: rgba(30, 41, 59, 0.85);
+      max-width: 390px;
+      background: rgba(30, 41, 59, 0.88);
       border: 1px solid #334155;
       border-radius: 16px;
       padding: 12px 14px;
-      text-align: center;
+      margin-bottom: 12px;
       font-size: 0.92rem;
-      color: #cbd5e1;
-      margin-bottom: 14px;
+      color: #e2e8f0;
+    }
+
+    .box-label {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      margin-bottom: 4px;
     }
 
     .controls {
       display: flex;
       gap: 10px;
       width: 100%;
-      max-width: 380px;
+      max-width: 390px;
       margin-bottom: 12px;
     }
 
@@ -902,13 +133,370 @@
       font-size: 0.95rem;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.15s ease, opacity 0.2s ease;
+      transition: transform 0.15s ease;
     }
 
     button:active {
       transform: scale(0.97);
     }
 
-    .btn-
-        
+    .btn-mic {
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      color: #fff;
+    }
 
+    .btn-namaste {
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+      max-width: 390px;
+      margin-bottom: 12px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    .btn-send {
+      flex: 0 0 auto;
+      padding: 11px 16px;
+      background: #10b981;
+      color: #022c22;
+    }
+
+    .notes-box {
+      width: 100%;
+      max-width: 390px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 10px 14px;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+
+    .notes-box h4 {
+      color: #e2e8f0;
+      margin-bottom: 6px;
+      font-size: 0.9rem;
+    }
+
+    .notes-box ul {
+      padding-left: 18px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D अवतार और नमस्ते रिएक्शन -->
+  <div class="maya-stage">
+    <div class="maya-avatar-card" id="avatarCard">
+      <div class="avatar-circle">
+        <div class="face-emoji" id="faceEmoji">😊</div>
+        <div class="namaste-hands">🙏</div>
+      </div>
+      <div class="maya-title">माया (Maya)</div>
+      <div class="greeting-bubble" id="greetingText">नमस्ते! हाँ बोलिए...</div>
+    </div>
+  </div>
+
+  <!-- आपने क्या कहा -->
+  <div class="box">
+    <div class="box-label">आपने कहा / लिखा:</div>
+    <div id="heardText">-</div>
+  </div>
+
+  <!-- माया का जवाब व स्थिति -->
+  <div class="box">
+    <div class="box-label">माया का जवाब:</div>
+    <div id="replyText">तैयार हूँ। "माया" बोलें या नीचे बटन/लिखकर कमांड दें।</div>
+  </div>
+
+  <!-- मुख्य बटन -->
+  <div class="controls">
+    <button class="btn-mic" id="micBtn">🎙️ माइक शुरू करें</button>
+    <button class="btn-namaste" id="namasteBtn">🙏 नमस्ते माया</button>
+  </div>
+
+  <!-- लिखकर कमांड देने का बॉक्स -->
+  <div class="input-row">
+    <input type="text" id="textCmd" placeholder="लिखें: व्हाट्सएप, यूट्यूब, समय, नोट..." />
+    <button class="btn-send" id="sendBtn">भेजें</button>
+  </div>
+
+  <!-- सेव किए गए नोट्स -->
+  <div class="notes-box">
+    <h4>📝 आपके नोट्स:</h4>
+    <ul id="notesList"></ul>
+  </div>
+
+  <script>
+    const heardText = document.getElementById("heardText");
+    const replyText = document.getElementById("replyText");
+    const greetingText = document.getElementById("greetingText");
+    const avatarCard = document.getElementById("avatarCard");
+    const faceEmoji = document.getElementById("faceEmoji");
+    const micBtn = document.getElementById("micBtn");
+    const namasteBtn = document.getElementById("namasteBtn");
+    const textCmd = document.getElementById("textCmd");
+    const sendBtn = document.getElementById("sendBtn");
+    const notesList = document.getElementById("notesList");
+
+    let isListening = false;
+    let mayaSpeaking = false;
+
+    function renderNotes() {
+      const notes = JSON.parse(localStorage.getItem("maya_notes") || "[]");
+      notesList.innerHTML = notes.length
+        ? notes.map(n => `<li>${n}</li>`).join("")
+        : "<li>अभी कोई नोट नहीं है।</li>";
+    }
+    renderNotes();
+
+    function setReply(message) {
+      replyText.textContent = message;
+      greetingText.textContent = message.length > 36 ? message.slice(0, 36) + "..." : message;
+    }
+
+    function speak(text) {
+      setReply(text);
+      avatarCard.classList.add("active");
+      faceEmoji.textContent = "😄";
+
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = "hi-IN";
+        mayaSpeaking = true;
+        utterance.onend = () => {
+          mayaSpeaking = false;
+          avatarCard.classList.remove("active");
+          faceEmoji.textContent = "😊";
+        };
+        utterance.onerror = () => {
+          mayaSpeaking = false;
+          avatarCard.classList.remove("active");
+          faceEmoji.textContent = "😊";
+        };
+        window.speechSynthesis.speak(utterance);
+      } else {
+        setTimeout(() => {
+          avatarCard.classList.remove("active");
+          faceEmoji.textContent = "😊";
+        }, 2500);
+      }
+    }
+
+    function triggerNamaste() {
+      speak("नमस्ते! हाँ बोलिए, मैं सुन रही हूँ।");
+    }
+
+    namasteBtn.addEventListener("click", triggerNamaste);
+
+    function handleCommand(raw) {
+      const cmd = raw.trim().toLowerCase();
+      if (!cmd) return;
+
+      heardText.textContent = raw;
+
+      // 1. नमस्ते / माया बुलाना
+      if (cmd.includes("माया") || cmd.includes("maya") || cmd.includes("नमस्ते") || cmd.includes("हाँ बोलिए")) {
+        triggerNamaste();
+        return;
+      }
+
+      // 2. WhatsApp खोलना
+      if (cmd.includes("व्हाट्सएप") || cmd.includes("whatsapp") || cmd.includes("watsapp")) {
+        speak("व्हाट्सएप खोल रही हूँ।");
+        window.open("https://wa.me/", "_blank");
+        return;
+      }
+
+      // 3. YouTube खोलना
+      if (cmd.includes("यूट्यूब") || cmd.includes("youtube")) {
+        speak("यूट्यूब खोल रही हूँ।");
+        window.open("https://www.youtube.com", "_blank");
+        return;
+      }
+
+      // 4. Instagram खोलना
+      if (cmd.includes("इंस्टाग्राम") || cmd.includes("instagram") || cmd.includes("insta")) {
+        speak("इंस्टाग्राम खोल रही हूँ।");
+        window.open("https://www.instagram.com", "_blank");
+        return;
+      }
+
+      // 5. फ़ोन / कॉल कमांड (सीमा के साथ स्पष्ट जवाब)
+      if (cmd.includes("कॉल") || cmd.includes("call") || cmd.includes("फ़ोन") || cmd.includes("फोन") || cmd.includes("phone")) {
+        speak("ब्राउज़र या वेब ऐप से फ़ोन कॉल उठाना या काटना संभव नहीं है। आप फ़ोन के डायलर से सीधे कॉल कर सकते हैं।");
+        return;
+      }
+
+      // 6. समय बताना
+      if (cmd.includes("समय") || cmd.includes("टाइम") || cmd.includes("time")) {
+        const now = new Date().toLocaleTimeString("hi-IN", { hour: "2-digit", minute: "2-digit" });
+        speak(`अभी समय ${now} हो रहा है।`);
+        return;
+      }
+
+      // 7. नोट सेव करना
+      if (cmd.startsWith("नोट") || cmd.startsWith("note")) {
+        const noteText = raw.replace(/^(नोट लिखो|नोट|note)\s*/i, "").trim();
+        if (noteText) {
+          const notes = JSON.parse(localStorage.getItem("maya_notes") || "[]");
+          notes.push(noteText);
+          localStorage.setItem("maya_notes", JSON.stringify(notes));
+          renderNotes();
+          speak("नोट सेव कर दिया है।");
+        } else {
+          speak("कृपया नोट का संदेश भी बोलें या लिखें।");
+        }
+        return;
+      }
+
+      // सामान्य जवाब
+      speak(`आपने कहा: ${raw}। मैं आपकी क्या मदद करूँ?`);
+    }
+
+    sendBtn.addEventListener("click", () => {
+      handleCommand(textCmd.value);
+      textCmd.value = "";
+    });
+
+    textCmd.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        handleCommand(textCmd.value);
+        textCmd.value = "";
+      }
+    });
+
+    // शांत वॉइस पहचान (बार-बार on-off नहीं होगा)
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setReply("इस ब्राउज़र में वॉइस पहचान उपलब्ध नहीं है; नीचे लिखकर कमांड दें।");
+    } else {
+      const recognition = new SpeechRecognition();
+      recognition.lang = "hi-IN";
+      recognition.continuous = false;
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        isListening = true;
+        avatarCard.classList.add("active");
+        faceEmoji.textContent = "👂";
+        setReply('सुन रही हूँ... "माया" या अपना काम बोलें।');
+      };
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        handleCommand(transcript);
+      };
+
+      recognition.onerror = (event) => {
+        isListening = false;
+        avatarCard.classList.remove("active");
+        faceEmoji.textContent = "😊";
+        if (event.error === "not-allowed") {
+          setReply("माइक्रोफ़ोन की अनुमति नहीं मिली है। ब्राउज़र में माइक Allow करें।");
+        } else {
+          setReply("माइक रुक गया। दोबारा बोलने के लिए 'माइक शुरू करें' दबाएँ।");
+        }
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        if (!mayaSpeaking) {
+          avatarCard.classList.remove("active");
+          faceEmoji.textContent = "😊";
+          setReply("माइक बंद है। बोलने के लिए 'माइक शुरू करें' दबाएँ।");
+        }
+      };
+
+      micBtn.addEventListener("click", () => {
+        if (isListening) return;
+        try {
+          recognition.start();
+        } catch (e) {
+          setReply("माइक पहले से चालू है, कृपया बोलें।");
+        }
+      });
+    }
+  </script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>माया - AI वॉइस असिस्टेंट</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 70%, #020617 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 18px 14px 32px;
+      overflow-x: hidden;
+    }
+
+    /* 3D अवतार कार्ड */
+    .maya-stage {
+      perspective: 1000px;
+      margin-bottom: 14px;
+    }
+
+    .maya-avatar-card {
+      width: 235px;
+      padding: 18px 14px;
+      border-radius: 26px;
+      background: linear-gradient(145deg, rgba(56, 189, 248, 0.2), rgba(168, 85, 247, 0.2));
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55), inset 0 0 25px rgba(56, 189, 248, 0.15);
+      text-align: center;
+      transform-style: preserve-3d;
+      animation: float3D 4s ease-in-out infinite;
+      transition: transform 0.35s ease, box-shadow 0.35s ease;
+    }
+
+    .maya-avatar-card.active {
+      box-shadow: 0 0 35px rgba(56, 189, 248, 0.7), inset 0 0 30px rgba(168, 85, 247, 0.35);
+      border-color: #38bdf8;
+    }
+
+    @keyframes float3D {
+      0%, 100% { transform: rotateY(-6deg) rotateX(4deg) translateY(0px); }
+      50% { transform: rotateY(6deg) rotateX(-4deg) translateY(-7px); }
+    }
+
+    .avatar-circle {
+      width: 104px;
+      height: 104px;
+      margin: 0 auto 10px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #38bdf8, #6366f1 65%, #312
+    
