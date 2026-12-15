@@ -719,4 +719,196 @@
         text.includes("उठाओ") ||
         text.includes("answer")
       ) {
-        speak("मैं वेब ब्रा
+        speak("मैं वेब ब्रा    if (!SpeechRecognition) {
+      statusEl.textContent =
+        "इस ब्राउज़र में वॉइस सुनने की सुविधा नहीं है; टाइपिंग और बटन ऑफ़लाइन काम करेंगे।";
+    } else {
+      recognition = new SpeechRecognition();
+      recognition.lang = "hi-IN";
+      recognition.continuous = false;
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        isListening = true;
+        statusEl.textContent = awaitingCommand
+          ? "माया आपका आदेश सुन रही है..."
+          : 'माइक चालू है — "हे माया" बोलें...';
+      };
+
+      recognition.onresult = (event) => {
+        const lastIdx = event.results.length - 1;
+        const transcript = event.results[lastIdx][0].transcript;
+        handleTranscript(transcript);
+      };
+
+      recognition.onerror = (event) => {
+        isListening = false;
+        if (!navigator.onLine) {
+          statusEl.textContent =
+            "इंटरनेट बंद होने पर माइक से सुनना काम नहीं कर सकता; टाइपिंग या बटन इस्तेमाल करें।";
+        } else if (event.error === "not-allowed") {
+          statusEl.textContent =
+            "माइक्रोफ़ोन की अनुमति नहीं मिली है। ब्राउज़र सेटिंग में माइक Allow करें।";
+        } else {
+          statusEl.textContent =
+            "माइक रुक गया। दोबारा बोलने के लिए 'माइक शुरू करें' दबाएँ।";
+        }
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        if (!mayaSpeaking) {
+          statusEl.textContent =
+            "माइक बंद है। बोलने के लिए 'माइक शुरू करें' दबाएँ या नीचे लिखें।";
+        }
+      };
+
+      micBtn.addEventListener("click", () => {
+        if (!navigator.onLine) {
+          speak("इंटरनेट बंद होने पर वॉइस पहचान काम नहीं कर पा रही है। आप लिखकर या बटन से कमांड दे सकते हैं।");
+          return;
+        }
+        startRecognitionSafe();
+      });
+    }<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>माया - वॉइस असिस्टेंट</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 70%, #020617 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow-x: hidden;
+    }
+
+    /* 3D अवतार कार्ड */
+    .maya-stage {
+      perspective: 1000px;
+      margin-bottom: 18px;
+    }
+
+    .maya-avatar-card {
+      width: 240px;
+      padding: 20px 16px;
+      border-radius: 28px;
+      background: linear-gradient(145deg, rgba(56, 189, 248, 0.18), rgba(168, 85, 247, 0.18));
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55), inset 0 0 25px rgba(56, 189, 248, 0.15);
+      text-align: center;
+      transform-style: preserve-3d;
+      animation: float3D 4s ease-in-out infinite;
+      transition: transform 0.4s ease, box-shadow 0.4s ease;
+    }
+
+    .maya-avatar-card.active {
+      box-shadow: 0 0 35px rgba(56, 189, 248, 0.65), inset 0 0 30px rgba(168, 85, 247, 0.35);
+      border-color: #38bdf8;
+    }
+
+    @keyframes float3D {
+      0%, 100% { transform: rotateY(-6deg) rotateX(4deg) translateY(0px); }
+      50% { transform: rotateY(6deg) rotateX(-4deg) translateY(-8px); }
+    }
+
+    .avatar-circle {
+      width: 110px;
+      height: 110px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #38bdf8, #6366f1 65%, #312e81 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 25px rgba(56, 189, 248, 0.45);
+      position: relative;
+    }
+
+    .face-emoji {
+      font-size: 42px;
+      line-height: 1;
+    }
+
+    .namaste-hands {
+      font-size: 30px;
+      margin-top: -4px;
+      display: inline-block;
+      animation: namasteBow 2s ease-in-out infinite;
+    }
+
+    @keyframes namasteBow {
+      0%, 100% { transform: scale(1) translateY(0); }
+      50% { transform: scale(1.15) translateY(-3px); }
+    }
+
+    .maya-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: #e0f2fe;
+      letter-spacing: 0.5px;
+    }
+
+    .greeting-bubble {
+      margin-top: 8px;
+      padding: 6px 12px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.75);
+      color: #7dd3fc;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .status-box {
+      width: 100%;
+      max-width: 380px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 12px 14px;
+      text-align: center;
+      font-size: 0.92rem;
+      color: #cbd5e1;
+      margin-bottom: 14px;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      max-width: 380px;
+      margin-bottom: 12px;
+    }
+
+    button {
+      flex: 1;
+      padding: 12px 14px;
+      border: none;
+      border-radius: 14px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.15s ease, opacity 0.2s ease;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    .btn-
+        
+
